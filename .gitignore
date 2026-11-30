@@ -3,3 +3,6 @@
 **/dist/
 **/bin/
 **/obj/
+
+# Дополнительные файлы сборки .NET
+apps/api/bin\\Debug/
