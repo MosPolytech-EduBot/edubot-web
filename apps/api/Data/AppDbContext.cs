@@ -1,3 +1,5 @@
+
+using EduBot.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduBot.Api.Data;
@@ -8,4 +10,7 @@ public class AppDbContext : DbContext
         : base(options)
     {
     }
+
+    public DbSet<Course> Courses => Set<Course>();
+    public DbSet<Lesson> Lessons => Set<Lesson>();
 }

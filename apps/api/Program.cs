@@ -1,4 +1,5 @@
 using EduBot.Api.Data;
+using EduBot.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -53,9 +54,104 @@ if (app.Environment.IsDevelopment())
             : Results.StatusCode(503);
     });
 }
+
+app.MapGet("/api/courses", async (AppDbContext db) =>
+{
+    var courses = await db.Courses
+        .AsNoTracking()
+        .OrderBy(c => c.Id)
+        .Select(c => new
+        {
+            c.Id,
+            c.Title,
+            c.Description,
+            LessonCount = c.Lessons.Count
+        })
+        .ToListAsync();
+
+    return Results.Ok(courses);
+});
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapPost("/api/courses", async (
+        CreateCourseRequest request,
+        AppDbContext db) =>
+    {
+        if (string.IsNullOrWhiteSpace(request.Title))
+        {
+            return Results.BadRequest("Название курса обязательно");
+        }
+
+        var course = new Course
+        {
+            Title = request.Title.Trim(),
+            Description = request.Description?.Trim()
+        };
+
+        db.Courses.Add(course);
+        await db.SaveChangesAsync();
+
+        return Results.Created(
+            $"/api/courses/{course.Id}",
+            new { course.Id, course.Title, course.Description });
+    });
+}
+
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapPost("/api/courses/{courseId:int}/lessons",
+        async (int courseId, CreateLessonRequest request, AppDbContext db) =>
+    {
+        if (string.IsNullOrWhiteSpace(request.Title) || request.Order < 1)
+            return Results.BadRequest("Укажи название и порядок урока от 1");
+
+        bool courseExists = await db.Courses.AnyAsync(c => c.Id == courseId);
+
+        if (!courseExists)
+            return Results.NotFound("Курс не найден");
+
+        var lesson = new Lesson
+        {
+            CourseId = courseId,
+            Title = request.Title.Trim(),
+            Order = request.Order
+        };
+
+        db.Lessons.Add(lesson);
+        await db.SaveChangesAsync();
+
+        return Results.Created(
+            $"/api/courses/{courseId}/lessons",
+            new { lesson.Id, lesson.CourseId, lesson.Title, lesson.Order });
+    });
+}
+
+app.MapGet("/api/courses/{courseId:int}/lessons",
+    async (int courseId, AppDbContext db) =>
+{
+    var lessons = await db.Lessons
+        .AsNoTracking()
+        .Where(l => l.CourseId == courseId)
+        .OrderBy(l => l.Order)
+        .Select(l => new { l.Id, l.Title, l.Order })
+        .ToListAsync();
+
+    return Results.Ok(lessons);
+});
+
+
 app.Run();
 
 record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
 {
     public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
 }
+
+public record CreateCourseRequest(
+    string Title,
+    string? Description
+);
+
+public record CreateLessonRequest(string Title, int Order);
